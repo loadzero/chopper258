@@ -435,7 +435,10 @@ void StatsScreen(pilottype *pilot,
         outtextxyp(200,145,pilot->rank);
         outtextxy (30,155,"total damage in (mil.)");
 
-        sprintf(damge, " $%4.1f", damage);
+        // Lifetime total: pilot->dmg was just updated above (this mission's
+        // damage added to the running total). Print that, not this mission's
+        // damage alone.
+        sprintf(damge, " $%4.1f", pilot->dmg);
         outtextxyp(200,155,damge);
     }
 

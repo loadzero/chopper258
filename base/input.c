@@ -47,6 +47,7 @@ static int keymap[NUM_SCAN];
 // These are the only especially encoded keys the game uses.
 #define SPECIAL_KEY_LIST \
     KEY_MAP(SDL_SCANCODE_F1,         59) \
+    KEY_MAP(SDL_SCANCODE_F2,         60) \
     KEY_MAP(SDL_SCANCODE_UP,         72) \
     KEY_MAP(SDL_SCANCODE_LEFT,       75) \
     KEY_MAP(SDL_SCANCODE_DOWN,       80) \
@@ -63,6 +64,15 @@ static const int special_keycodes[] = { SPECIAL_KEY_LIST };
 #undef KEY_MAP
 
 static const int NUM_SPECIAL = sizeof(special_keys) / sizeof(special_keys[0]);
+
+// Keys travel through the circular buffer as plain SDL scancodes, but the
+// modifier state (shift / caps lock) that was active when the key was pressed
+// is lost by the time the game thread decodes them. We preserve it by packing
+// the modifier flags into high bits of the buffered value (scancodes are < 512,
+// so bits 16/17 are free). keydecode() unpacks them to produce capitals.
+#define KEYCODE_SCAN_MASK 0x1FF
+#define KEYCODE_SHIFT_BIT (1 << 16)
+#define KEYCODE_CAPS_BIT  (1 << 17)
 
 #include "include/base/input_proto.h"
 
@@ -200,11 +210,18 @@ static void process_key_event(const SDL_Event *e)
 
     if (e->type == SDL_KEYDOWN)
     {
+        // Modifier keys (shift, ctrl, alt, caps lock, ...) are not characters.
+        // Don't buffer them as keypresses - their state is read separately and
+        // folded into the keys they modify. (Previously these leaked through and
+        // decoded to junk: shift, caps lock, etc. appeared as stray letters.)
+        if (is_modifier(scancode))
+            return;
+
         if (keymap[scancode] == 0)
         {
             // immediate keypress this frame
             keymap[scancode] = frames;
-            pushkey(scancode);
+            pushkey(encode_key(scancode, e->key.keysym.mod));
         }
     }
     else if (e->type == SDL_KEYUP)
@@ -229,7 +246,7 @@ static void keyscan()
         // Do a repeat if held down for half a second or more
         // at a rate of 20 presses per second (every 3 frames)
         if ((delta >= 30 && (delta % 3) == 0))
-            pushkey(i);
+            pushkey(encode_key(i, SDL_GetModState()));
     }
 }
 
@@ -246,9 +263,16 @@ void get_mouse(int *x, int *y)
     *y = r;
 }
 
-// Used by the TP emulation layer to decode a scancode 
-int keydecode(int scancode, int *special)
+// Used by the TP emulation layer to decode a buffered key into the code the
+// game expects. The argument carries the scancode in its low bits plus the
+// shift/caps modifier flags (see encode_key).
+int keydecode(int code, int *special)
 {
+    int scancode = code & KEYCODE_SCAN_MASK;
+    int shift    = (code & KEYCODE_SHIFT_BIT) != 0;
+    int caps     = (code & KEYCODE_CAPS_BIT) != 0;
+
+    // Special navigation / function keys map to fixed DOS-style codes.
     int si = find_special(scancode);
 
     if (si != -1)
@@ -258,7 +282,46 @@ int keydecode(int scancode, int *special)
     }
 
     *special = 0;
-    return (int) SDL_GetKeyFromScancode((SDL_Scancode) scancode);
+
+    // Letters: apply shift / caps lock so the player can type capitals.
+    // shift XOR caps -> uppercase, just like a real keyboard.
+    if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+    {
+        int c = 'a' + (scancode - SDL_SCANCODE_A);
+        if (shift ^ caps)
+            c -= 32;
+        return c;
+    }
+
+    // Numeric keypad: map to the digits the DOS game expects, regardless of
+    // Num Lock, so numpad 7/9 throw grenades and 8/4/6/2 steer the ejected
+    // pilot the way they did on the original.
+    switch (scancode)
+    {
+        case SDL_SCANCODE_KP_0:      return '0';
+        case SDL_SCANCODE_KP_1:      return '1';
+        case SDL_SCANCODE_KP_2:      return '2';
+        case SDL_SCANCODE_KP_3:      return '3';
+        case SDL_SCANCODE_KP_4:      return '4';
+        case SDL_SCANCODE_KP_5:      return '5';
+        case SDL_SCANCODE_KP_6:      return '6';
+        case SDL_SCANCODE_KP_7:      return '7';
+        case SDL_SCANCODE_KP_8:      return '8';
+        case SDL_SCANCODE_KP_9:      return '9';
+        case SDL_SCANCODE_KP_ENTER:  return 13;
+        case SDL_SCANCODE_KP_PERIOD: return '.';
+    }
+
+    // Everything else: the plain ASCII value (digits, space, enter, esc,
+    // backspace, punctuation). SDL keycodes above 255 are non-character keys
+    // (unused F-keys, etc.); drop them instead of truncating into bogus
+    // letters the way the old code did.
+    int k = (int) SDL_GetKeyFromScancode((SDL_Scancode) scancode);
+
+    if (k > 255)
+        return 0;
+
+    return k;
 }
 
 // Used by keydecode to detect a special key
@@ -271,4 +334,44 @@ static int find_special(int code)
     }
 
     return -1;
+}
+
+// True for keys that are modifiers rather than characters. These are tracked
+// via their modifier state and must not be buffered as keypresses themselves.
+static int is_modifier(int scancode)
+{
+    switch (scancode)
+    {
+        case SDL_SCANCODE_LCTRL:
+        case SDL_SCANCODE_RCTRL:
+        case SDL_SCANCODE_LSHIFT:
+        case SDL_SCANCODE_RSHIFT:
+        case SDL_SCANCODE_LALT:
+        case SDL_SCANCODE_RALT:
+        case SDL_SCANCODE_LGUI:
+        case SDL_SCANCODE_RGUI:
+        case SDL_SCANCODE_CAPSLOCK:
+        case SDL_SCANCODE_NUMLOCKCLEAR:
+        case SDL_SCANCODE_SCROLLLOCK:
+        case SDL_SCANCODE_MODE:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+// Pack a scancode together with the shift/caps state active when it was
+// pressed, so keydecode (which runs later, on the game thread) can produce
+// the right character. Scancodes are < 512, so the high bits are free.
+static int encode_key(int scancode, unsigned mod)
+{
+    int v = scancode & KEYCODE_SCAN_MASK;
+
+    if (mod & KMOD_SHIFT)
+        v |= KEYCODE_SHIFT_BIT;
+
+    if (mod & KMOD_CAPS)
+        v |= KEYCODE_CAPS_BIT;
+
+    return v;
 }

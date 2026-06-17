@@ -16,3 +16,5 @@ static void keyscan(void);
 void get_mouse(int *x, int *y);
 int keydecode(int scancode, int *special);
 static int find_special(int code);
+static int is_modifier(int scancode);
+static int encode_key(int scancode, unsigned mod);
