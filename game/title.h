@@ -27,7 +27,7 @@ void EasyWait()
    outtextxy (100,185,"press any key");
 
    key = readkey();
-   if (key == 27) Shutdown();
+   (void) key; // any key (including ESC) just returns to the menu via the caller
 }
 
 // Print out the game instructions.
@@ -52,9 +52,9 @@ void Instruct()
    outtextxy (5,127,"  \"P\"              -  pause");
    outtextxy (5,137,"  \"S\"              -  toggle game speed");
    outtextxy (5,147,"  \"X\"              -  toggle sound");
-   outtextxy (5,157,"  Esc              -  quit game");
+   outtextxy (5,157,"  Esc              -  return to main menu");
    outtextxy (5,167,"  \"A\"              -  toggle auto-eject");
-   outtextxy (5,177,"  home , PgUp keys -  throws grenades (when ejected)");
+   outtextxy (5,177,"  7/9 keys (or home/PgUp) - throw grenades (ejected)");
    EasyWait();
    cleardevice();
    settextstyle (2,0,4);
@@ -95,7 +95,7 @@ void Instruct()
    outtextxy (5,130," To exit helicopter without ejecting : land");
    outtextxy (5,140,"then press \"E\". To enter the helicopter : walk");
    outtextxy (5,150,"into it.");
-   outtextxy (5,170," Caps-Lock should be off.  Good Luck!");
+   outtextxy (5,170," Use Shift for capital letters.  Good Luck!");
    outtextxy (5,160," Gear must be UP for auto-eject to work.");
    EasyWait();
 }
@@ -398,7 +398,7 @@ void Roster(int16_t *pilnum, struct pilottype *pil)
 
    if (t_keyhit == 72) dec(pilnum);
    else if (t_keyhit == 80) inc(pilnum);
-   else if (t_keyhit == 27) Shutdown();
+   else if (t_keyhit == 27) { tomenu = true; firstgo = 0; return; } // ESC -> main menu
    else if (t_keyhit == 59)           // { enter name }
    {
        struct pilottype *with = &t_pilot[*pilnum];
@@ -491,7 +491,7 @@ void SelectDifficulty(char *level)
         outtextxy (50,100,"  2) AVERAGE (75 bombs)");
         outtextxy (50,115,"  3) COMMANDO (50 bombs)");
         *level = readkey();
-        if (*level == 27) Shutdown();
+        if (*level == 27) { tomenu = true; firstgo = 0; return; } // ESC -> main menu
     } while (!(in(*level,'1','3')));
 
 }
@@ -556,6 +556,7 @@ void TitleScreen(char *level, int16_t *pilnum, struct pilottype *pil, bool *isfr
     if (*isfree == false)
     {
         Roster(pilnum, pil);
+        if (tomenu) return; // ESC at the roster -> back to the menu
         SelectDifficulty(level);
     }
 }
@@ -579,6 +580,7 @@ void Mission(const char** scene, int16_t *mis)
 
     do {
         dif = readkey();
+        if (dif == 27) { tomenu = true; firstgo = 0; return; } // ESC -> main menu
     } while (!in(dif, '1', '4'));
 
     MissionSetUp();  // { draw box on screen }

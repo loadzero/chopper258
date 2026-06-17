@@ -213,6 +213,7 @@ int16_t pict2[1+12];
 int16_t pict3[1+45]; // { parachute }
 int16_t pblank[1+12];
 bool mainquit;
+bool tomenu; // { set by ESC: abandon current screen/mission and return to the main menu }
 
 // { starting }
        
@@ -267,6 +268,17 @@ void ToggleMouse();
 #include "title.h"
 #include "terrain.h"
 
+// ESC during a mission abandons it and returns to the main menu (rather than
+// quitting the program). quit ends the mission loop; firstgo=0 makes the next
+// TitleScreen show the menu again; tomenu tells the outer loop to skip the
+// post-mission results/save and go straight back to the menu.
+void ReturnToMenu()
+{
+    tomenu = true;
+    firstgo = 0;
+    quit = true;
+}
+
 void GraphicStartUp()
 {
     int16_t gm;
@@ -296,6 +308,7 @@ void ResetVars()
     }
 
   quit = false;
+  tomenu = false;
   x = 25;
   mfall = 0;
 
@@ -677,7 +690,7 @@ void Input()
              writeln_u16_str(ammo," ");
          }
               break; 
-     case 27:  Shutdown(); break;
+     case 27:  ReturnToMenu(); break;
      case 'e': case 'E': case 60:
           dostatus();
           ammo = 10;
@@ -1431,7 +1444,7 @@ void ManCheck()  // ( man in air (not soldier) )
                     writeln_u16_str(ammo," ");
                 }
                 break;
-            case 27 : Shutdown(); break;
+            case 27 : ReturnToMenu(); break;
             case 'p':case 'P' : Pause(); break;
             case 's':case 'S' : Speeds(); break;
             case 't':case 'T' : ToggleMouse(); break;
@@ -1523,7 +1536,7 @@ void Input2() // ( after eject )
                       man.time = -120;
                   }
                   break;
-        case 27 : Shutdown(); break;
+        case 27 : ReturnToMenu(); break;
         case 'p':case 'P' : Pause(); break;
         case 's':case 'S' : Speeds(); break;
         case 't':case 'T' : ToggleMouse(); break;
@@ -2207,6 +2220,8 @@ void Start()
     ResetVars();
     TitleScreen(&level,&pilnum,&pilot,&free_);
 
+    if (tomenu) return; // ESC at the title/roster/difficulty screen -> back to menu
+
     InitMouse();
     ResetVars2();
 
@@ -2227,6 +2242,8 @@ void Start()
             eheli[loop] = true;
         }
     }
+
+    if (tomenu) return; // ESC during mission selection -> back to menu
 
     MissionSet();
 
@@ -2277,25 +2294,39 @@ void* gamecode(void *arg)
 
     do {
         Start();
+
+        // ESC at the title/roster/difficulty screen: no mission was set up,
+        // so there's nothing to tear down - just loop back to the menu.
+        if (tomenu)
+        {
+            keyhit = '@';
+            continue;
+        }
+
         gettime(&time1,&time22,&time3,&time4);
         Main();
         CalcTime();
         nosound();
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);
-        delay (2000);
-        if (pl.yv == -32) pl.alive = true;
-        if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise.alive,tank.alive,pl.alive,cruise.xv,step,damage,totalejects,level,HitTotal);
-        else
-            if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
-                Practice3();
-            else
-                if ((deheli[1]) && (man.cond > 0)) Practice1();
-                else Practice2();
-        if (free_ == false)
+
+        // ESC mid-mission abandons it: skip the stats/save and return to menu.
+        if (!tomenu)
         {
-            Save(&pilot, pilnum);
+            delay (2000);
+            if (pl.yv == -32) pl.alive = true;
+            if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
+                    cruise.alive,tank.alive,pl.alive,cruise.xv,step,damage,totalejects,level,HitTotal);
+            else
+                if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5))
+                    Practice3();
+                else
+                    if ((deheli[1]) && (man.cond > 0)) Practice1();
+                    else Practice2();
+            if (free_ == false)
+            {
+                Save(&pilot, pilnum);
+            }
         }
 
         keyhit = '@';
