@@ -8,9 +8,9 @@ clean:
 UNAME := $(shell uname -s)
 
 ifeq ($(UNAME),Darwin)
-	IFLAGS := -I . -I /Library/Frameworks/SDL2.framework/Headers 
+	IFLAGS := -I . $(shell sdl2-config --cflags)
 	CFLAGS := -Wno-format -fsanitize=float-divide-by-zero -g -flto -DNDEBUG -fno-strict-aliasing -std=gnu99 $(IFLAGS)
-	LDFLAGS := -F /Library/Frameworks/ -framework SDL2
+	LDFLAGS := $(shell sdl2-config --libs)
 else
 	IFLAGS := -I . -I /usr/include/SDL2
 	CFLAGS := -rdynamic -g -flto -DNDEBUG -fno-strict-aliasing -O1 -std=gnu99 $(IFLAGS)
