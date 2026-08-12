@@ -25,6 +25,18 @@ void set_font_size(int s)
     fontsize = s;
 }
 
+int get_font_size(void)
+{
+    return fontsize;
+}
+
+// Nominal cell height of the current font -- the right vertical step between
+// wrapped lines (individual glyph heights vary; this is the storage height).
+int font_line_height(void)
+{
+    return fontinfo[fontsize].h;
+}
+
 void font_init()
 {
     for (int i = 0; i < NUMFONTS; ++i)

@@ -26,6 +26,7 @@ bin/base/sound.c.o: base/sound.c include/base/sound_proto.h base/sound.h base/sd
 bin/base/input.c.o: base/input.c include/base/input_proto.h base/input.h base/sdl.h
 bin/base/turbo.c.o: base/turbo.c include/base/turbo_proto.h base/shared.h base/turbo.h base/font.h base/harness.h
 bin/base/harness.c.o: base/harness.c base/harness.h base/shared.h
+bin/base/textbox.c.o: base/textbox.c base/textbox.h base/turbo.h base/font.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/terrain.h game/missions.h \
@@ -39,6 +40,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 		        bin/game/chopper2.c.o \
 			    bin/base/turbo.c.o \
 			    bin/base/harness.c.o \
+			    bin/base/textbox.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -50,10 +52,10 @@ bin/chopper258: bin/exe/chopper258.c.o \
 #   make asan   -- build a sanitizer variant WITHOUT -DNDEBUG (F-7) and run the
 #                  same golden suite under AddressSanitizer + UBSan.
 # ---------------------------------------------------------------------------
-.PHONY: all clean test asan record
+.PHONY: all clean test asan record test-text
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
-        game/chopper2.c base/turbo.c base/harness.c base/font.c
+        game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
@@ -75,3 +77,8 @@ asan: $(ASAN_BIN)
 record: all
 	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec [SEED=n]"; exit 2; }
 	@./bin/chopper258 --record "$(REC)" $(if $(SEED),--seed $(SEED),) || true
+
+# Unit-test the text layout engine against the real font data, headless (no SDL).
+test-text:
+	gcc -DNDEBUG -Wno-format -std=gnu99 -I . base/textbox.c base/font.c tests/text_selftest.c -o bin/text_selftest
+	./bin/text_selftest
