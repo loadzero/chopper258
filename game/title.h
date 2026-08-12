@@ -123,6 +123,11 @@ void Other()
 // Shutdown
 void Shutdown()
 {
+    // A recording almost always ends with the player quitting via Esc/Q, which
+    // lands here. Let the harness flush a recording, and -- crucially -- let a
+    // headless replay exit with its pass/fail status instead of this hardcoded
+    // exit(1), which make test would otherwise read as a failure.
+    harness_finish(0);
     exit(1);
 }
 

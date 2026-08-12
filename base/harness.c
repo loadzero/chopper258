@@ -382,6 +382,12 @@ void harness_finish(int status)
             fprintf(stderr, "REPLAY FAIL: first divergence at tick %ld (of %zu)\n",
                     s_first_div, s_dig_n);
             status = 1;
+        } else if (s_tick != s_dig_n) {
+            // Replay ended (usually a recorded Esc/Q) before reproducing every
+            // golden tick, or ran past them -- a control-flow divergence.
+            fprintf(stderr, "REPLAY FAIL: replayed %zu ticks, golden has %zu\n",
+                    s_tick, s_dig_n);
+            status = 1;
         } else {
             fprintf(stderr, "REPLAY OK: %zu ticks matched\n", s_tick);
             status = 0;

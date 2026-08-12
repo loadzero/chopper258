@@ -74,4 +74,4 @@ asan: $(ASAN_BIN)
 # written on exit. See tests/README.md.
 record: all
 	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec [SEED=n]"; exit 2; }
-	./bin/chopper258 --record "$(REC)" $(if $(SEED),--seed $(SEED),)
+	@./bin/chopper258 --record "$(REC)" $(if $(SEED),--seed $(SEED),) || true

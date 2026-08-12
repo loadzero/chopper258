@@ -17,6 +17,7 @@
 #include <math.h>
 
 #include "base/turbo.h"
+#include "base/harness.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
