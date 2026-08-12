@@ -38,7 +38,7 @@ All three should be green. `make test` currently verifies one golden
 - [x] 4. Headless mode — `--headless --replay`, drives `gamecode` on the main thread
 - [x] 5. Two-channel digest — sim (`game/harness_state.h`) + frame (`base/harness.c`), one per Main() tick + one after `CalcTime`
 - [x] 6. Fix F-4 — crater OOB read + per-crater stub leak (`game/chopper2.c`)
-- [~] 7. Record goldens — **1 of ~23 done** (`practice.rec`); missions in progress by the user
+- [~] 7. Record goldens — **4 of ~23 done** (`practice`, `mission1`, `mission3`, `mission8`); these cover the key paths (timed/`CalcTime`, enemy heli, capsule/`step`, results). The rest are optional-but-welcome.
 - [x] 8. `make test` and `make asan` (sanitizer build without `-DNDEBUG`)
 
 **Exit criteria status**
@@ -52,7 +52,7 @@ All three should be green. `make test` currently verifies one golden
 ### Phase 1 detail
 
 - [x] 4. Text layout engine — `base/textbox.{c,h}`, `make test-text` (15 assertions). New code, no replay risk.
-- [ ] 1. Key rebind (F-5) — move `p`/`c` palette debug toggles behind `--debug`, give `p` and (no-longer-fatal) `Esc` to pause. **Touches ported `Input()` — do with mission goldens present.**
+- [ ] 1. Key rebind (F-5) — move `p`/`c` palette debug toggles behind `--debug`, give `p` and (no-longer-fatal) `Esc` to pause. Touches ported `Input()`; **now unblocked** — mission goldens 1/3/8 cover it.
 - [ ] 2. Pause menu — fill the `Pause()` stub (`game/vehicles.h`), freeze sim (virtual clock stop), Resume/Settings/Abort, keyboard-navigated.
 - [ ] 3. Abort semantics — abort-from-pause == destruction, through the existing outcome path.
 - [ ] 5. Expanded HUD — objective progress, all three ammo types, damage/health, pilot condition. **Deliberate frame-digest change → re-baseline once with a stated reason.**
@@ -60,41 +60,32 @@ All three should be green. `make test` currently verifies one golden
 
 ---
 
-## What to do next (you)
+## What to do next
 
-Record three **mission** goldens so the pause/HUD work has real coverage (the
-practice golden doesn't exercise the mission / results / enemy-heli paths). Pick
-difficulty and seed from the table in [tests/README.md](tests/README.md); these
-three cover the important paths:
+**The blocking work is done.** Four goldens are recorded and green, covering the
+paths the next code touches. Two tracks from here, either order:
 
-```bash
-make record REC=tests/golden/mission1.rec SEED=2
-```
-Press **2** (difficulty), **Space** past the briefing, fly, land or crash to end. Timed mission — exercises `CalcTime`.
+**Next code work (a fresh session can start now):** Phase 1 pause menu + HUD +
+key rebind. It refactors ported code (`Input()`, the draw path) but is now
+covered — hold the sim digest steady across all four goldens; re-baseline the
+frame digest exactly once, for the HUD, with a stated reason in the commit.
 
-```bash
-make record REC=tests/golden/mission3.rec SEED=2
-```
-Press **1** (difficulty). Has the **enemy helicopter**.
+**Optional (you, anytime):** record more goldens for deeper coverage — the rest
+of the 20 missions plus the 0/16/17 warp screens, using the table in
+[tests/README.md](tests/README.md). More goldens = more refactor safety later,
+but it is not a prerequisite for Phase 1.
 
-```bash
-make record REC=tests/golden/mission8.rec SEED=9
-```
-Press **3** (difficulty). Has the **capsule / step** logic.
+If any `make test` ever **FAILs** with a divergence tick after a change, that is a
+real regression — start at the printed tick.
 
-For each: after the mission ends and the results show, you land back on the
-roster/title screen — press **Q** or **Esc** there to finish and save. Then:
+### Recording flow (for reference)
 
-```bash
-make test
-```
-
-Expect all four goldens `PASS`. If any **FAIL** with a divergence tick, that means
-a nondeterminism source slipped through — stop and hand the tick to the next
-session rather than recording more.
-
-(Optional, anytime: fill in the rest of the 20 + the 0/16/17 warp screens using
-the same table. More goldens = more refactor safety later.)
+`make record REC=tests/golden/NAME.rec SEED=n`, then in-game: pick a pilot in the
+roster (the recording uses a fixed default roster now — pick any **alive** one),
+**Space** past the briefing, play to an ending, then **Q**/**Esc** at the
+roster/title to finish. The mission→(difficulty keys, SEED) table is in
+[tests/README.md](tests/README.md). Note there are **two** difficulty prompts for
+a mission: `SelectDifficulty` (1–3) then `SELECT MISSION` (1–4).
 
 ---
 
@@ -131,6 +122,16 @@ Things that are non-obvious and already bit us once:
    `malloc` addresses; only crater geometry is hashed (`game/harness_state.h`).
 9. **macOS ASan has no leak detection** — don't pass `ASAN_OPTIONS=detect_leaks=1`
    (it aborts). `make asan` is configured correctly.
+10. **`pilots.txt` was uncaptured external state** (roster save). `Roster()` only
+    exits on Enter when the chosen pilot is `"alive"`, and every recording
+    rewrites the file via `Save()`, so a mission recorded against one roster
+    couldn't replay against a later one — `Roster` spun forever and the replay
+    exhausted its input before Main (`replayed 0 ticks`). Fixed by routing the
+    roster read/write through `harness_fopen_input/output`: record and replay use
+    the built-in **default roster** and never persist (`/dev/null`); normal play
+    is untouched. **Lesson: any file/network/env the sim reads is external state
+    the harness must control — audit for more before trusting a new golden path.**
+    (`pilots.txt` is now gitignored.)
 
 ## Command reference
 
