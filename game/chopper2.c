@@ -625,8 +625,8 @@ void Input()
 
               break;
              
-     case 'p': nextpalette(); break;
-     case 'c': nextbkcolor(); break;
+     case 'p': if (harness_is_debug()) nextpalette(); break;   // ( dev-only palette cycle )
+     case 'c': if (harness_is_debug()) nextbkcolor(); break;   // ( dev-only bkcolor cycle )
      case 's':case 'S' : Speeds(); break;
      case 'x':case 'X' : CheckSound(); break;
      case 't':case 'T' : ToggleMouse(); break;

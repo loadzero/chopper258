@@ -19,6 +19,7 @@
 
 // ---------------------------------------------------------------- modes ----
 static bool         s_headless    = false;
+static bool         s_debug       = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
 static clock_mode_t s_clock       = CLK_PACED;
@@ -200,6 +201,7 @@ void harness_init_from_args(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if      (strcmp(a, "--headless") == 0) s_headless = true;
+        else if (strcmp(a, "--debug")    == 0) s_debug = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
         else if (strcmp(a, "--record") == 0 && i + 1 < argc) rec = argv[++i];
@@ -246,6 +248,7 @@ void harness_init_from_args(int argc, char **argv)
 }
 
 bool         harness_is_headless(void) { return s_headless; }
+bool         harness_is_debug(void)    { return s_debug; }
 int          harness_renderscale(void) { return s_renderscale; }
 rec_mode_t   harness_rec_mode(void)    { return s_rec; }
 clock_mode_t harness_clock_mode(void)  { return s_clock; }

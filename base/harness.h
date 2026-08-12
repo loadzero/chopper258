@@ -34,6 +34,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 
 // Parse argv for harness flags and set up modes/files/seeds. Recognized:
 //   --headless            run without SDL render/sound, drive gamecode directly
+//   --debug               enable developer-only key toggles (palette/bkcolor)
 //   --record  <file.rec>  record input + seeds + per-tick digests to <file>
 //   --replay  <file.rec>  replay input + seeds from <file>, compare digests
 //   --virtual             force the virtual (instant) clock
@@ -45,6 +46,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 void harness_init_from_args(int argc, char **argv);
 
 bool         harness_is_headless(void);
+bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 int          harness_renderscale(void);
 rec_mode_t   harness_rec_mode(void);
 clock_mode_t harness_clock_mode(void);

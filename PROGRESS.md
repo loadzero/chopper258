@@ -19,7 +19,7 @@ All three should be green. `make test` currently verifies one golden
 ## Phase checklist
 
 - [~] **Phase 0 — Prove-it infrastructure** — harness done and proven; golden set in progress
-- [~] **Phase 1 — Pause / HUD / text engine** — text engine + pause/abort (Esc) done; `--debug` palette gating + HUD pending
+- [~] **Phase 1 — Pause / HUD / text engine** — text engine + pause/abort (Esc) + key rebind done; HUD + briefing retrofit pending
 - [ ] Phase 2 — Terrain as data
 - [ ] Phase 3 — Semantic terrain model
 - [ ] Phase 4 — Entity system
@@ -52,16 +52,16 @@ All three should be green. `make test` currently verifies one golden
 ### Phase 1 detail
 
 - [x] 4. Text layout engine — `base/textbox.{c,h}`, `make test-text` (15 assertions). New code, no replay risk.
-- [~] 1. Key rebind (F-5) — **Esc rebound to pause** in `Input()`/`Input2()`/`ManCheck()`
+- [x] 1. Key rebind (F-5) — **Esc rebound to pause** in `Input()`/`Input2()`/`ManCheck()`
   (was `Shutdown()`); the no-op `p`/`P`→`Pause()` in `Input2`/`ManCheck` was removed
   (80==`P`==down-arrow collision, and it fell through to a no-op anyway → replay-safe).
   Quitting the game is still `Esc`/`Q` at the roster (`title.h`, unchanged) — reached now
-  via **Abort**. **Still pending:** move `p`/`c` palette toggles behind `--debug`
-  (deliberately split into its own commit — it forces a `practice.rec` *frame* re-baseline
-  because `practice.rec` presses `p`=`nextpalette` once at rk idx 8; sim digest unaffected).
-  Pause is bound to **Esc only**, not `p`: `practice.rec`'s legacy palette `p` can't coexist
-  with `p`=pause in a replay-clean way (it would consume the following gameplay keys as menu
-  nav), and `P`==80==down-arrow. Esc is the pause key.
+  via **Abort**. `p`=`nextpalette`/`c`=`nextbkcolor` in `Input()` are now gated behind a new
+  `--debug` harness flag. **This needed NO re-baseline:** `practice.rec`'s one `p` (rk idx 8)
+  is consumed by the roster/briefing, which ignore it — it never reached the gameplay palette
+  toggle, so gating it is a bit-identical no-op on both channels for all 4 goldens (verified).
+  Pause is bound to **Esc only**, not `p`: `P`==80==down-arrow, and a hypothetical gameplay
+  `p` in a future recording should mean palette-under-debug, not pause.
 - [x] 2. Pause menu — `Pause()` filled in (`game/vehicles.h`). Freezes the sim by calling **no**
   `delay()`/`udelay()` (virtual clock does not advance → mission timing unperturbed) and
   busy-waiting on `keypressed()` like `Roster()`. Overlay saved/restored via new
@@ -90,14 +90,18 @@ A **pause-covering golden is a required follow-up** and needs a real play sessio
 Until then, do not assume replay guards the pause code.
 
 **Remaining Phase 1 code work, in suggested order:**
-1. **`--debug` palette gating** (finishes item 1). Add a `--debug` harness flag; gate
-   `p`=`nextpalette`/`c`=`nextbkcolor` in `Input()` behind it. This re-baselines the
-   `practice.rec` **frame** digest (its one `p` press stops cycling the palette in default
-   play) — regenerate the `.digest`, confirm the **sim** column is byte-identical to the
-   old one, and name the reason in the commit. Small, isolated.
-2. **Expanded HUD** (item 5). Deliberate frame-digest change → re-baseline all frame
-   digests once, with the HUD named in the commit. Hold every sim digest steady.
-3. Retrofit `Wait()` + one briefing onto `text_box` (also a frame re-baseline).
+1. **Expanded HUD** (item 5). Today: `AMMO`, `CHOPPER:`, `MAN:`. Target: objective
+   progress, all three ammo types (`ammo`/`ammo2`/`ammo3`), damage/health, pilot condition.
+   Deliberate frame-digest change → re-baseline all 4 frame digests once, with the HUD named
+   in the commit, and **verify the sim column is byte-identical** before/after (the sim is the
+   invariant; only frame moves). 320×200, 4 colors, don't eat the playfield.
+2. Retrofit `Wait()` + one briefing onto `text_box` (also a frame re-baseline).
+
+**How to re-baseline a frame digest (for the HUD work):** with the new code built,
+`rm tests/golden/NAME.digest` then `./bin/chopper258 --headless --replay
+tests/golden/NAME.rec` (replay bootstraps a fresh `.digest` when none exists). Before
+trusting it, diff old vs new and confirm **column 2 (sim) is unchanged** — only column 3
+(frame) may differ. Never regenerate to paper over a *sim* divergence.
 
 **Optional (you, anytime):** record more goldens for deeper coverage — the rest
 of the 20 missions plus the 0/16/17 warp screens, using the table in
@@ -185,7 +189,11 @@ make test-text       # unit-test the text engine against real font data (headles
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced, no recording)
+./bin/chopper258 --debug                         # play with dev toggles (p=palette, c=bkcolor)
 ```
+
+In-mission keys now: **Esc** = pause (Resume / Abort Sortie); **Abort** ends the sortie as
+a full loss through `MissionResults`. Quitting the whole game is still Esc/Q at the roster.
 
 ## For a fresh agent session
 
