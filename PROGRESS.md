@@ -19,7 +19,7 @@ All three should be green. `make test` currently verifies one golden
 ## Phase checklist
 
 - [~] **Phase 0 — Prove-it infrastructure** — harness done and proven; golden set in progress
-- [~] **Phase 1 — Pause / HUD / text engine** — text engine done; pause + HUD pending goldens
+- [~] **Phase 1 — Pause / HUD / text engine** — text engine + pause/abort (Esc) done; `--debug` palette gating + HUD pending
 - [ ] Phase 2 — Terrain as data
 - [ ] Phase 3 — Semantic terrain model
 - [ ] Phase 4 — Entity system
@@ -52,9 +52,25 @@ All three should be green. `make test` currently verifies one golden
 ### Phase 1 detail
 
 - [x] 4. Text layout engine — `base/textbox.{c,h}`, `make test-text` (15 assertions). New code, no replay risk.
-- [ ] 1. Key rebind (F-5) — move `p`/`c` palette debug toggles behind `--debug`, give `p` and (no-longer-fatal) `Esc` to pause. Touches ported `Input()`; **now unblocked** — mission goldens 1/3/8 cover it.
-- [ ] 2. Pause menu — fill the `Pause()` stub (`game/vehicles.h`), freeze sim (virtual clock stop), Resume/Settings/Abort, keyboard-navigated.
-- [ ] 3. Abort semantics — abort-from-pause == destruction, through the existing outcome path.
+- [~] 1. Key rebind (F-5) — **Esc rebound to pause** in `Input()`/`Input2()`/`ManCheck()`
+  (was `Shutdown()`); the no-op `p`/`P`→`Pause()` in `Input2`/`ManCheck` was removed
+  (80==`P`==down-arrow collision, and it fell through to a no-op anyway → replay-safe).
+  Quitting the game is still `Esc`/`Q` at the roster (`title.h`, unchanged) — reached now
+  via **Abort**. **Still pending:** move `p`/`c` palette toggles behind `--debug`
+  (deliberately split into its own commit — it forces a `practice.rec` *frame* re-baseline
+  because `practice.rec` presses `p`=`nextpalette` once at rk idx 8; sim digest unaffected).
+  Pause is bound to **Esc only**, not `p`: `practice.rec`'s legacy palette `p` can't coexist
+  with `p`=pause in a replay-clean way (it would consume the following gameplay keys as menu
+  nav), and `P`==80==down-arrow. Esc is the pause key.
+- [x] 2. Pause menu — `Pause()` filled in (`game/vehicles.h`). Freezes the sim by calling **no**
+  `delay()`/`udelay()` (virtual clock does not advance → mission timing unperturbed) and
+  busy-waiting on `keypressed()` like `Roster()`. Overlay saved/restored via new
+  `screen_save()`/`screen_restore()` (`base/turbo.c`) so Resume returns to the exact
+  mid-mission frame. Options: **Resume** / **Abort Sortie**, arrow+Enter navigated, Esc=Resume.
+  (Settings deferred — no settings to expose yet.)
+- [x] 3. Abort semantics — Abort == destruction: `status = -7`, `Crash()` (in-cockpit) or
+  `man.cond = 0` (ejected), `quit = true`, flowing out through the existing `MissionResults`
+  path. Not a parallel outcome.
 - [ ] 5. Expanded HUD — objective progress, all three ammo types, damage/health, pilot condition. **Deliberate frame-digest change → re-baseline once with a stated reason.**
 - [ ] Retrofit `Wait()` + one briefing onto `text_box` as proof (also a frame-digest re-baseline).
 
@@ -62,13 +78,26 @@ All three should be green. `make test` currently verifies one golden
 
 ## What to do next
 
-**The blocking work is done.** Four goldens are recorded and green, covering the
-paths the next code touches. Two tracks from here, either order:
+**Pause + abort landed (Esc), proven non-regressive.** All 4 goldens still pass
+**bit-identical on BOTH channels** — no re-baseline. That is the strongest evidence
+the Esc→Pause rebind changed no recorded behavior (the goldens never press mid-mission
+Esc; their only `27`/`q` is the roster quit in `title.h`, untouched).
 
-**Next code work (a fresh session can start now):** Phase 1 pause menu + HUD +
-key rebind. It refactors ported code (`Input()`, the draw path) but is now
-covered — hold the sim digest steady across all four goldens; re-baseline the
-frame digest exactly once, for the HUD, with a stated reason in the commit.
+**Caveat (honest):** because no golden presses mid-mission Esc, **the pause/abort path
+itself is not exercised by replay** — it is covered by build + asan + code review only.
+A **pause-covering golden is a required follow-up** and needs a real play session
+(record a mission, press Esc, navigate Resume and Abort). See the recording flow below.
+Until then, do not assume replay guards the pause code.
+
+**Remaining Phase 1 code work, in suggested order:**
+1. **`--debug` palette gating** (finishes item 1). Add a `--debug` harness flag; gate
+   `p`=`nextpalette`/`c`=`nextbkcolor` in `Input()` behind it. This re-baselines the
+   `practice.rec` **frame** digest (its one `p` press stops cycling the palette in default
+   play) — regenerate the `.digest`, confirm the **sim** column is byte-identical to the
+   old one, and name the reason in the commit. Small, isolated.
+2. **Expanded HUD** (item 5). Deliberate frame-digest change → re-baseline all frame
+   digests once, with the HUD named in the commit. Hold every sim digest steady.
+3. Retrofit `Wait()` + one briefing onto `text_box` (also a frame re-baseline).
 
 **Optional (you, anytime):** record more goldens for deeper coverage — the rest
 of the 20 missions plus the 0/16/17 warp screens, using the table in
@@ -132,6 +161,19 @@ Things that are non-obvious and already bit us once:
     is untouched. **Lesson: any file/network/env the sim reads is external state
     the harness must control — audit for more before trusting a new golden path.**
     (`pilots.txt` is now gitignored.)
+11. **Pause must freeze the *virtual* clock, not just the render.** The digest is one
+    tick per `Main()` loop; `Pause()` runs mid-tick and emits no ticks, so it is invisible
+    to the sim trail *as long as it advances no game state*. The trap is the clock:
+    `gettime()`/`CalcTime()` derive mission pass/fail from summed `delay()` time (learning 1),
+    so a pause loop that calls `delay()` would silently change outcomes. `Pause()` therefore
+    uses **zero** `delay()`/`udelay()` and busy-waits on `keypressed()` like `Roster()` does.
+    On resume it restores the framebuffer (`screen_save`/`screen_restore`) because terrain is
+    only redrawn on screen change — a paused overlay would otherwise leave a hole.
+12. **`P` (ASCII 80) == the down-arrow scancode.** In `Input()` 80 is handled as `'2'/80`
+    (down) before any `'P'`; in `Input2()`/`ManCheck()` there was no down case, so 80 fell
+    into `case 'p':case 'P'`. That made "down while parachuting" secretly open the (no-op)
+    pause. Don't bind anything meaningful to `p`/`P` in the post-eject handlers — pause is on
+    **Esc**. (This is also why `p`≠pause: `practice.rec` records a legacy `p`=palette press.)
 
 ## Command reference
 

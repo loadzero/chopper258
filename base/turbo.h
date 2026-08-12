@@ -6,6 +6,10 @@
 void turbo_init();
 
 void cleardevice();
+// Save / restore the full framebuffer (one-slot, non-reentrant). Used by the
+// pause overlay to return to the exact mid-mission frame on Resume.
+void screen_save(void);
+void screen_restore(void);
 void setgraphmode(uint16_t m);
 void setbkcolor(uint16_t c);
 void setcolor(uint16_t c);

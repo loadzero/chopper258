@@ -678,8 +678,8 @@ void Input()
              gotoxy(34,23);
              writeln_u16_str(ammo," ");
          }
-              break; 
-     case 27:  Shutdown(); break;
+              break;
+     case 27:  Pause(); break;   // ( Esc pauses now; quitting is Abort-from-pause )
      case 'e': case 'E': case 60:
           dostatus();
           ammo = 10;
@@ -1433,8 +1433,7 @@ void ManCheck()  // ( man in air (not soldier) )
                     writeln_u16_str(ammo," ");
                 }
                 break;
-            case 27 : Shutdown(); break;
-            case 'p':case 'P' : Pause(); break;
+            case 27 : Pause(); break;   // ( Esc pauses; 'P'==down-arrow(80) so pause is not on 'p' here )
             case 's':case 'S' : Speeds(); break;
             case 't':case 'T' : ToggleMouse(); break;
             case 'x':case 'X' : CheckSound(); break;
@@ -1525,8 +1524,7 @@ void Input2() // ( after eject )
                       man.time = -120;
                   }
                   break;
-        case 27 : Shutdown(); break;
-        case 'p':case 'P' : Pause(); break;
+        case 27 : Pause(); break;   // ( Esc pauses; 'P'==down-arrow(80) so pause is not on 'p' here )
         case 's':case 'S' : Speeds(); break;
         case 't':case 'T' : ToggleMouse(); break;
         case 'x':case 'X' : CheckSound(); break;

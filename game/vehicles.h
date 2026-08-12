@@ -124,9 +124,58 @@ void MissionSet()
 
 }
 
+// ( Phase 1: the pause overlay. Freezes the sim -- the loop calls no delay()/
+//   udelay(), so the virtual clock does not advance while paused and mission
+//   timing (CalcTime/CalcDif) is unperturbed. It busy-waits on keypressed()
+//   exactly like Roster() does, so record/replay stay aligned by call ordinal.
+//   Reachable from Input(), Input2() and ManCheck() via Esc. )
+static void DrawPauseMenu(int16_t sel)
+{
+    setfillstyle (1,0);            // ( solid, background ink )
+    bar (96,72,224,128);
+    setcolor (3);
+    rectangle (96,72,224,128);
+    setcolor (2);
+    outtextxy (140,80,"PAUSED");
+    outtextxy (112,98,  sel == 0 ? "> RESUME"       : "  RESUME");
+    outtextxy (112,110, sel == 1 ? "> ABORT SORTIE" : "  ABORT SORTIE");
+}
+
 void Pause()
 {
-    // not implemented
+    int16_t sel = 0;               // ( 0 = Resume, 1 = Abort Sortie )
+    bool redraw = true;
+    bool running = true;
+
+    screen_save();                 // ( keep the mid-mission frame to resume onto )
+
+    while (running)
+    {
+        if (redraw) { DrawPauseMenu(sel); redraw = false; }
+        if (keypressed())
+        {
+            switch (readkey())
+            {
+                case '8': case 72: sel = sel ^ 1; redraw = true; break; // ( up )
+                case '2': case 80: sel = sel ^ 1; redraw = true; break; // ( down )
+                case 13:                                                // ( Enter )
+                    if (sel == 0) running = false;                      // ( Resume )
+                    else                                                // ( Abort == destruction )
+                    {
+                        screen_restore();
+                        status = -7;
+                        if (eject == 0) Crash();  // ( canonical in-flight loss )
+                        man.cond = 0;             // ( pilot lost with the sortie )
+                        quit = true;              // ( out through MissionResults )
+                        return;
+                    }
+                    break;
+                case 27: running = false; break;                        // ( Esc = Resume )
+            }
+        }
+    }
+
+    screen_restore();
 }
 
 void DrawEnemy()

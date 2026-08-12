@@ -77,6 +77,16 @@ static int hasbuf;
 
 static void clear_framebuffer() { memset(fb.pixels, 0, sizeof(fb.pixels)); }
 
+// One-slot snapshot of the full visible framebuffer state. Used by the pause
+// menu (game/vehicles.h) to overlay a menu and then restore the mid-mission
+// frame byte-for-byte on Resume -- terrain is only redrawn on screen change,
+// so a paused overlay would otherwise punch a hole in it. Not re-entrant: the
+// pause loop is the only caller and it never nests.
+static FrameBuffer fb_snapshot;
+
+void screen_save(void)    { fb_snapshot = fb; }
+void screen_restore(void) { fb = fb_snapshot; }
+
 // Resets most of the graphics state
 static void reset_graphics(uint16_t c)
 {
