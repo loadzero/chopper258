@@ -96,9 +96,8 @@ void General (int16_t hate, int16_t mis, stattype status)
     outtextxy (60,20,"IN THE OFFICE :");
     setcolor(2);
     settextstyle (2,0,4);
-    randomize();
 
-    time_ = random_int(65);
+    time_ = world_random(65);
 
     switch (hate) {
         case -3 : outtextxy (65,37,"  . . ."); break;

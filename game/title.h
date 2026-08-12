@@ -565,7 +565,7 @@ void Mission(const char** scene, int16_t *mis)
     char dif;
     int16_t myrand;
 
-    myrand = random_int(5);
+    myrand = world_random(5);
     setbkcolor(8);
     cleardevice();
     setcolor (2);

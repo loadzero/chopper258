@@ -4,8 +4,7 @@ void MissionSet()
     int16_t rand2;
 
     step = 0;
-    randomize();
-    rand2 = random_int (10);
+    rand2 = world_random (10);
     cruise.alive = false;
     cruise.xv = 0;
 

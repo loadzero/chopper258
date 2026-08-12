@@ -54,6 +54,10 @@ void halt();
 bool odd(int16_t c);
 void randomize();
 uint16_t random_int(uint16_t range);
+// Phase 0 RNG split (I-5): two seeded, separated streams.
+void rng_set_seeds(uint64_t world, uint64_t play);
+uint16_t world_random(uint16_t range);
+uint16_t play_random(uint16_t range);
 void initgraph(int16_t gd, int16_t gm, const char *drv);
 void nosound();
 void sound(uint16_t hz);

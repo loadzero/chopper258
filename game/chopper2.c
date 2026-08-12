@@ -266,6 +266,7 @@ void ToggleMouse();
 #include "missiona.h"
 #include "title.h"
 #include "terrain.h"
+#include "harness_state.h"
 
 void GraphicStartUp()
 {
@@ -1987,6 +1988,8 @@ void Main()
 
     while (quit == false)
     {
+        harness_game_tick(); // Phase 0: one sim+frame digest per mission tick
+
         if ((tank.screen == onscreen) && (tank.alive == true)) DoTank();
         else if (step == 4) DoTank();
 
@@ -2286,6 +2289,7 @@ void* gamecode(void *arg)
         gettime(&time1,&time22,&time3,&time4);
         Main();
         CalcTime();
+        harness_game_tick(); // Phase 0: capture the outcome-deciding CalcDif
         nosound();
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);

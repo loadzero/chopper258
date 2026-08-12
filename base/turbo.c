@@ -16,6 +16,7 @@
 #include "shared.h"
 #include "turbo.h"
 #include "font.h"
+#include "harness.h"
 
 #include <unistd.h>
 #include <stdio.h>
@@ -170,10 +171,17 @@ static void nsleep(int64_t ns)
 }
 
 // Sleep for approximately us micros.
+//
+// Phase 0: every sleep advances the virtual sim clock by its nominal amount, in
+// every mode, so mission timing (gettime/CalcTime) is a pure function of the
+// tick sequence. Only actually sleep when the clock is paced -- the virtual
+// clock (headless replay) advances instantly.
 void udelay(unsigned us)
 {
     int64_t ns = us * 1000LL;
-    nsleep(ns);
+    harness_advance_ns(ns);
+    if (!harness_clock_is_virtual())
+        nsleep(ns);
 }
 
 // Reads a character from the keyboard buffer. (blocking)
@@ -185,30 +193,48 @@ void udelay(unsigned us)
 // hasbuf and bufkey handle this buffering for the special case.
 char readkey()
 {
+    // Replay feeds recorded values by call ordinal (F-3); the real (blocking)
+    // keyboard path is skipped entirely so headless replay never waits on input.
+    if (harness_is_replaying())
+        return harness_readkey(0);
+
+    char ret;
+
     if (hasbuf)
     {
         hasbuf = 0;
-        return bufkey;
+        ret = bufkey;
     }
-
-    int sc = popkey();
-
-    int special = 0;
-    int k = keydecode(sc, &special);
-
-    if (special)
+    else
     {
-        hasbuf = 1;
-        bufkey = k;
+        int sc = popkey();
 
-        return 0;
+        int special = 0;
+        int k = keydecode(sc, &special);
+
+        if (special)
+        {
+            hasbuf = 1;
+            bufkey = k;
+            ret = 0;
+        }
+        else
+        {
+            ret = k;
+        }
     }
 
-    return k;
+    // In RECORD this logs ret; in OFF it is returned unchanged.
+    return harness_readkey(ret);
 }
 
 // Is there a key ready to be read (non blocking)
-bool keypressed() { return hasbuf || haskey(); }
+bool keypressed()
+{
+    if (harness_is_replaying())
+        return harness_keypressed(false);
+    return harness_keypressed(hasbuf || haskey());
+}
 
 // dec/int helpers
 
@@ -707,23 +733,23 @@ void putpic(void *ptr, int16_t x1, int16_t y1)
     putimage(x1, y1 - (h - 1), ptr, 0);
 }
 
-// Returns the current time set in the operating system.
+// Returns the current time.
+//
+// Phase 0: this reads the virtual sim clock rather than the host wall clock, in
+// every mode. CalcTime() diffs two gettime() samples to decide mission pass/fail
+// (e.g. mission 1 <= 60s, mission 6 < 120s), so driving it off accumulated
+// delay()/udelay() time makes those outcomes reproducible on replay. The
+// original wall-clock read made a recording impossible to reproduce.
 void gettime(uint16_t *Hour, uint16_t *Minute, uint16_t *Second, uint16_t *Sec100)
 {
-    struct timeval tv;
-    int rc = gettimeofday(&tv, NULL);
-    (void)(rc);
+    int64_t cs = harness_sim_now_ns() / 10000000LL; // centiseconds since start
 
-    int t = tv.tv_sec % 86400;
-
-    int hours = t / (3600);
-    int rem = t % 3600;
-
-    int mins = rem / 60;
-    rem = rem % 60;
-
-    int secs = rem;
-    int sec100 = tv.tv_usec / 100000;
+    int sec100 = (int)(cs % 100);
+    int64_t total_s = cs / 100;
+    int secs = (int)(total_s % 60);
+    int64_t total_m = total_s / 60;
+    int mins = (int)(total_m % 60);
+    int hours = (int)((total_m / 60) % 24);
 
     *Hour = hours;
     *Minute = mins;
@@ -884,14 +910,53 @@ bool odd(int16_t c)
     return (c % 2) == 1;
 }
 
-void randomize()
+// Phase 0: two separated RNG streams (I-5). rng_world is seeded, reproducible,
+// and drives campaign/worldgen decisions (mission and scene selection, spawn
+// config). rng_play exists for gameplay randomness and is seeded and ready, but
+// the ported game currently has no gameplay RNG call sites -- so it is unused by
+// game code for now. Both seeds come from the replay header on replay, or from
+// entropy (or --seed) otherwise. Never call randomize()/time() to reseed.
+static uint64_t s_rng_world = 0x243F6A8885A308D3ULL;
+static uint64_t s_rng_play  = 0x13198A2E03707344ULL;
+
+void rng_set_seeds(uint64_t world, uint64_t play)
 {
-    srand(time(NULL));
+    s_rng_world = world ? world : 0x243F6A8885A308D3ULL;
+    s_rng_play  = play  ? play  : 0x13198A2E03707344ULL;
 }
 
+static uint64_t xorshift64(uint64_t *s)
+{
+    uint64_t x = *s;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *s = x;
+    return x;
+}
+
+uint16_t world_random(uint16_t range)
+{
+    if (range == 0) return 0;
+    return (uint16_t)(xorshift64(&s_rng_world) % range);
+}
+
+uint16_t play_random(uint16_t range)
+{
+    if (range == 0) return 0;
+    return (uint16_t)(xorshift64(&s_rng_play) % range);
+}
+
+// randomize() was srand(time()). Reseeding from the wall clock defeats replay,
+// so it is now a no-op: the streams are seeded once, from the replay header.
+void randomize()
+{
+}
+
+// Legacy shim: any remaining caller lands on the reproducible world stream.
 uint16_t random_int(uint16_t range)
 {
-    return rand() % range;
+    return world_random(range);
 }
 
 // nop on this impl

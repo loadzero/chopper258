@@ -12,7 +12,10 @@
 #include "base/input.h"
 #include "base/sound.h"
 #include "base/render.h"
+#include "base/harness.h"
+#include "base/turbo.h"
 
+#include <stdio.h>
 #include <signal.h>
 #include <sys/time.h>
 #include <time.h>
@@ -31,16 +34,37 @@ static void run_game_thread();
 
 int main(int argc, char **argv)
 {
-    int renderscale = 3;
+    harness_init_from_args(argc, argv);
 
-    if (argc > 1)
-        renderscale = atoi(argv[1]);
+    // Seed the two RNG streams (I-5) from the harness before any game code runs.
+    {
+        uint64_t world, play;
+        harness_get_seeds(&world, &play);
+        rng_set_seeds(world, play);
+    }
 
     basenanos = clocknanos();
 
+    // Headless: no SDL window, no audio thread. Drive the game thread's entry
+    // point directly on this thread; a replay runs to input exhaustion and the
+    // harness exit()s with a pass/fail status.
+    if (harness_is_headless())
+    {
+        if (harness_rec_mode() == REC_RECORD)
+        {
+            fprintf(stderr, "harness: --record needs a live keyboard; "
+                            "run it without --headless\n");
+            return 2;
+        }
+
+        font_init();      // glyph metrics feed the framebuffer, so still needed
+        gamecode(NULL);
+        return 0;         // gamecode does not otherwise return
+    }
+
     input_init();
     font_init();
-    render_init(renderscale);
+    render_init(harness_renderscale());
     sound_init();
 
     run_game_thread();
