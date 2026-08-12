@@ -160,7 +160,7 @@ void do_load_pilots()
     // Simple unix friendly text file format.
     // Space separated. Columns are escaped with percent encoding if need be.
 
-    FILE *f = fopen("pilots.txt", "rb");
+    FILE *f = harness_fopen_input("pilots.txt");
 
     if (!f)
         return;
@@ -303,7 +303,7 @@ void save_pilots()
 {
     // unix format.
 
-    FILE *f = fopen("pilots.txt", "wb");
+    FILE *f = harness_fopen_output("pilots.txt");
 
     for (int i = 1; i <= 6; ++i)
     {

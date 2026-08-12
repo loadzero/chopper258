@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 typedef enum { CLK_PACED, CLK_VIRTUAL } clock_mode_t;
 typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
@@ -81,3 +82,12 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash);
 
 // Flush record files / print replay summary, then exit(status) if headless.
 void harness_finish(int status);
+
+// --- external file isolation ---------------------------------------------
+// The game's only external state is pilots.txt (the roster). Roster selection
+// depends on pilot status, so a live, mutable pilots.txt makes replays
+// non-reproducible. During record AND replay these route file access so a
+// golden uses the fixed default roster and never persists -- goldens stay
+// self-contained. Under REC_OFF (normal play) they are the real fopen calls.
+FILE *harness_fopen_input(const char *path);   // NULL during record/replay
+FILE *harness_fopen_output(const char *path);  // /dev/null during record/replay

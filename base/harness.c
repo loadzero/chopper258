@@ -385,8 +385,9 @@ void harness_finish(int status)
         } else if (s_tick != s_dig_n) {
             // Replay ended (usually a recorded Esc/Q) before reproducing every
             // golden tick, or ran past them -- a control-flow divergence.
-            fprintf(stderr, "REPLAY FAIL: replayed %zu ticks, golden has %zu\n",
-                    s_tick, s_dig_n);
+            fprintf(stderr, "REPLAY FAIL: replayed %zu ticks, golden has %zu "
+                    "[kp %u/%u, rk %zu/%zu]\n",
+                    s_tick, s_dig_n, s_kp_idx, s_kp_calls, s_rk_idx, s_rk_n);
             status = 1;
         } else {
             fprintf(stderr, "REPLAY OK: %zu ticks matched\n", s_tick);
@@ -395,4 +396,20 @@ void harness_finish(int status)
     }
 
     if (s_headless) exit(status);
+}
+
+// --- external file isolation ---------------------------------------------
+FILE *harness_fopen_input(const char *path)
+{
+    // Record and replay must not depend on ambient files (pilots.txt), so the
+    // roster falls back to its built-in defaults. Normal play reads the file.
+    if (s_rec != REC_OFF) return NULL;
+    return fopen(path, "rb");
+}
+
+FILE *harness_fopen_output(const char *path)
+{
+    // Record and replay must not persist to the real save; discard the write.
+    if (s_rec != REC_OFF) return fopen("/dev/null", "wb");
+    return fopen(path, "wb");
 }
