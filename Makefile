@@ -73,5 +73,5 @@ asan: $(ASAN_BIN)
 # Play the mission to its end, then quit with Q/Esc; the .rec and .digest are
 # written on exit. See tests/README.md.
 record: all
-	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec"; exit 2; }
-	./bin/chopper258 --record "$(REC)"
+	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec [SEED=n]"; exit 2; }
+	./bin/chopper258 --record "$(REC)" $(if $(SEED),--seed $(SEED),)

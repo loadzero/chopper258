@@ -44,6 +44,38 @@ Run `make test` and it should immediately replay green — that green is also th
 proof that a paced play session reproduces bit-identically under the virtual
 clock (the record→replay determinism the plan asks Phase 0 to establish).
 
+### Choosing which mission you get
+
+The game picks a mission by difficulty (you press 1–4) and then *randomly* from
+that bucket of five. That random pick is now driven by the seeded `rng_world`
+stream, and it is the first draw of the run — so `SEED=n` makes it deterministic.
+Pass `SEED=n` to `make record`, press the listed difficulty key, and you get the
+mission you want every time (no gambling):
+
+| mission | press | SEED | | mission | press | SEED |
+|--------:|:-----:|:----:|-|--------:|:-----:|:----:|
+| 1  | 2 | 2  | | 11 | 3 | 1  |
+| 2  | 3 | 2  | | 12 | 1 | 18 |
+| 3  | 1 | 2  | | 13 | 2 | 1  |
+| 4  | 2 | 18 | | 14 | 2 | 0  |
+| 5  | 2 | 9  | | 15 | 3 | 0  |
+| 6  | 3 | 18 | | 16 | 4 | 2  |
+| 7  | 1 | 0  | | 17 | 4 | 18 |
+| 8  | 3 | 9  | | 18 | 4 | 9  |
+| 9  | 1 | 9  | | 19 | 4 | 1  |
+| 10 | 1 | 1  | | 20 | 4 | 0  |
+
+For example, to record mission 7:
+
+```bash
+make record REC=tests/golden/mission7.rec SEED=0
+# ...pick difficulty 1 at the SELECT MISSION screen, play, quit with Q
+```
+
+The seed is stored in the `.rec`, so replay reproduces the same mission. (The
+0/16/17 warp screens are reached in-game from within a mission, not selected
+here — record those as part of whatever mission leads into them.)
+
 Tips:
 - One mission per golden. Keep them short where you can — a golden only needs to
   exercise the code path, not set a high score.
