@@ -1902,11 +1902,17 @@ void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2)
     if ((x2 > 320)) x2 = 319;
     if ((y2 > 200)) y2 = 199;
 
-    if (hole.size[hole.total+1] == 1)
+    // F-4: the original guard read hole.size[hole.total+1] with no bound, so at
+    // saturation (hole.total == MaxHoles) it read one past the end of a
+    // MaxHoles+1 element array. Bound it so the last slot we ever touch is
+    // MaxHoles. Also free the 1-byte placeholder ResetVars() put in this slot
+    // before overwriting the pointer -- the original leaked one stub per crater.
+    if ((hole.total < MaxHoles) && (hole.size[hole.total+1] == 1))
     {
         // with hole do
         {
             inc(&hole.total);
+            freemem(hole.image[hole.total], hole.size[hole.total]);
             hole.size[hole.total] = imagesize(x1,y1,x2,y2);
             hole.image[hole.total] = getmem(hole.size[hole.total]);
             getimage(x1,y1,x2,y2, hole.image[hole.total]);
