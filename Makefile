@@ -50,7 +50,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 #   make asan   -- build a sanitizer variant WITHOUT -DNDEBUG (F-7) and run the
 #                  same golden suite under AddressSanitizer + UBSan.
 # ---------------------------------------------------------------------------
-.PHONY: all clean test asan
+.PHONY: all clean test asan record
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/font.c
@@ -67,3 +67,11 @@ $(ASAN_BIN): $(SRCS) Makefile
 
 asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/run.sh
+
+# Record a golden by playing the game. Usage:
+#   make record REC=tests/golden/mission1.rec
+# Play the mission to its end, then quit with Q/Esc; the .rec and .digest are
+# written on exit. See tests/README.md.
+record: all
+	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec"; exit 2; }
+	./bin/chopper258 --record "$(REC)"
