@@ -568,11 +568,25 @@ void dostatus()
     } // ( of case )
 
     if (eject > 0) dostatus2();
-    if ((status < 1) && (status != -7)) 
+    if ((status < 1) && (status != -7))
     {
         status = -7;
         Crash();
     }
+}
+
+// ( Phase 1 HUD: the expanded loadout lives in the top bar (rows 1-2). The
+//   ceiling clamps (y >= 16 on every flier) keep that bar entity-free, so unlike
+//   the bottom strip it never acts as terrain and imposes no level-gen
+//   constraint. Surfaces the two munitions the original HUD never showed --
+//   bombs / chopper / pilot stay on the (deliberately terrain-like) bottom
+//   strip. Draw-only; redrawn every tick so it survives screen-change repaints. )
+void DrawTopHud()
+{
+    char buf[48];
+    snprintf(buf, sizeof buf, "MISSILES:%-2d   NUKES:%-2d", ammo2, ammo3);
+    gotoxy(2,2);
+    write_str(buf);
 }
 
 void Speeds()
@@ -837,9 +851,9 @@ void MoveHeli()
         man.x = x+7;
         man.y = y-2;
     }
-    if (y < 15) 
+    if (y < 16)   // ( ceiling: reserve the top two rows (y0-15) for the HUD bar )
     {
-        y =  15;
+        y =  16;
         yv = 0;
     };
     if (landed == 1) 
@@ -881,7 +895,7 @@ void MoveEnemyHeli()
         putpic (blank,round_(eh->x),round_(eh->y));
         eh->x = eh->x + eh->xv;
         eh->y = eh->y + eh->yv;
-        if (eh->y < 15) enemyheli.y = 15;
+        if (eh->y < 16) enemyheli.y = 16;   // ( ceiling: HUD bar reserves y0-15 )
         if (eh->xv > 0) putpic (enemyhelipic,round_ (eh->x),round_ (eh->y));
         if (eh->xv <= 0) putpic (enemyheli2pic,round_ (eh->x),round_ (eh->y));
         if ((getdotcolor (round_ (eh->x + 4),round_ (eh->y +1)) > 0) ||
@@ -1325,12 +1339,12 @@ void ManCheck()  // ( man in air (not soldier) )
     if ((man.time > 20) && (man.yv > 1)) man.yv = 1;
     man.x = man.x + man.xv;
     man.y = man.y + man.yv;
-    if (man.y < 15) 
+    if (man.y < 16)   // ( ceiling: HUD bar reserves y0-15 )
     {
-        man.y = 15;
+        man.y = 16;
         man.yv = 0;
     }
-    if (man.time < 21) 
+    if (man.time < 21)
     {
         if (abs_f64(man.xv) > 0.1) 
         {
@@ -1679,7 +1693,13 @@ void DoPlane()
         pl.x = pl.x + pl.xv;
         pl.xv = pl.xv / 1.5;
         pl.y = pl.y + pl.yv+pl.fall;
-        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0)) 
+        if (pl.y < 16)   // ( ceiling: the plane had none -- it could climb into the HUD bar )
+        {
+            pl.y = 16;
+            if (pl.yv < 0) pl.yv = 0;
+            if (pl.fall < 0) pl.fall = 0;
+        }
+        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0))
         {
             pl.y = pl.y - 4;
             pl.yv = -pl.yv;
@@ -1789,7 +1809,7 @@ void DoMen() //  ( enemy soldiers )
             if (sold[loop].time > 19) sold[loop].yv = 1;
             sold[loop].x = sold[loop].x + sold[loop].xv;
             sold[loop].y = sold[loop].y + sold[loop].yv;
-            if (sold[loop].y < 15) sold[loop].y = 15;
+            if (sold[loop].y < 16) sold[loop].y = 16;   // ( ceiling: HUD bar reserves y0-15 )
             if (sold[loop].time < 20) 
                 if (abs_f64(sold[loop].xv) > 0.1) 
                 {
@@ -1989,6 +2009,8 @@ void Main()
     {
         harness_game_tick(); // Phase 0: one sim+frame digest per mission tick
 
+        DrawTopHud(); // Phase 1: expanded munitions readout in the reserved top bar
+
         if ((tank.screen == onscreen) && (tank.alive == true)) DoTank();
         else if (step == 4) DoTank();
 
@@ -2026,7 +2048,7 @@ void Main()
             cruise.y = cruise.y + cruise.yv;
             if (side == 1) putpic (cruise.pic1,cruise.x,cruise.y);
             if (side == 0) putpic (cruise.pic2,cruise.x,cruise.y);
-            if (cruise.y < 10) cruise.yv = 1;
+            if (cruise.y < 16) { cruise.y = 16; cruise.yv = 1; }   // ( ceiling: HUD bar reserves y0-15 )
             if (cruise.y > 55) cruise.yv = -1;
             if (cruise.x < 100+(3-onscreen)*320) cruise.yv = 6;
             if ((getdotcolor(cruise.x-1,cruise.y+2) > 0) || (cruise.y > 195)) CruiseCrash();

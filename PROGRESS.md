@@ -19,7 +19,7 @@ All three should be green. `make test` currently verifies one golden
 ## Phase checklist
 
 - [~] **Phase 0 — Prove-it infrastructure** — harness done and proven; golden set in progress
-- [~] **Phase 1 — Pause / HUD / text engine** — text engine + pause/abort (Esc) + key rebind done; HUD + briefing retrofit pending
+- [~] **Phase 1 — Pause / HUD / text engine** — text engine + pause/abort (Esc) + key rebind + top-bar HUD done; **goldens need re-recording** (HUD ceiling clamps changed the sim), then briefing retrofit
 - [ ] Phase 2 — Terrain as data
 - [ ] Phase 3 — Semantic terrain model
 - [ ] Phase 4 — Entity system
@@ -71,7 +71,21 @@ All three should be green. `make test` currently verifies one golden
 - [x] 3. Abort semantics — Abort == destruction: `status = -7`, `Crash()` (in-cockpit) or
   `man.cond = 0` (ejected), `quit = true`, flowing out through the existing `MissionResults`
   path. Not a parallel outcome.
-- [ ] 5. Expanded HUD — objective progress, all three ammo types, damage/health, pilot condition. **Deliberate frame-digest change → re-baseline once with a stated reason.**
+- [~] 5. Expanded HUD — **munitions readout added in a new reserved TOP bar.** Shows
+  `MISSILES:NN   NUKES:NN` (`ammo2`/`ammo3`) at row 2 (`DrawTopHud()`, drawn every tick in
+  `Main()`). Bombs/chopper/pilot stay on the (deliberately terrain-like) bottom strip, untouched.
+  **Why the top, not the bottom:** collision is `getpixel()` on the framebuffer (fact 1), so the
+  bottom HUD text literally *is* terrain — the chopper rests on it. Expanding the bottom strip
+  perturbs the sim on any golden whose entities touch the new cells (measured: mission8 +381 via
+  left cells, practice +625 via col37). The **top two rows (y0-15) are unreachable** once every
+  flier is clamped to `y >= 16`, so a HUD there is collision-free by construction and imposes
+  **no level-gen constraint** (the reservation is entity-side, not terrain-side). See learning 13.
+  **Ceiling clamps added** (all `y >= 16` now): chopper (was 15), man, enemy heli, soldiers (all
+  were 15), **plane** and **cruise** (had NO ceiling — the plane climbing into a top HUD and
+  bouncing on it as terrain is what sent a test mission8 into a 359k-tick runaway; now bounded).
+  Bombs fired straight up can still detonate on the bar — benign, deterministic, and color-3 so
+  never crater-captured. **Requires a one-time re-record of all 4 goldens** (the clamps change the
+  sim); until then `make test` is red *by design*. See "Re-recording the goldens" below.
 - [ ] Retrofit `Wait()` + one briefing onto `text_box` as proof (also a frame-digest re-baseline).
 
 ---
@@ -89,19 +103,39 @@ A **pause-covering golden is a required follow-up** and needs a real play sessio
 (record a mission, press Esc, navigate Resume and Abort). See the recording flow below.
 Until then, do not assume replay guards the pause code.
 
-**Remaining Phase 1 code work, in suggested order:**
-1. **Expanded HUD** (item 5). Today: `AMMO`, `CHOPPER:`, `MAN:`. Target: objective
-   progress, all three ammo types (`ammo`/`ammo2`/`ammo3`), damage/health, pilot condition.
-   Deliberate frame-digest change → re-baseline all 4 frame digests once, with the HUD named
-   in the commit, and **verify the sim column is byte-identical** before/after (the sim is the
-   invariant; only frame moves). 320×200, 4 colors, don't eat the playfield.
-2. Retrofit `Wait()` + one briefing onto `text_box` (also a frame re-baseline).
+**The immediate task is re-recording the goldens** (see next section) — the top-bar HUD +
+ceiling clamps changed the sim, so `make test` is red until fresh recordings exist. This is
+the ONE case where the goldens legitimately change: a deliberate gameplay change (the `y>=16`
+ceiling), not a refactor. Do NOT try to re-baseline the sim digests to make it green — record
+new play instead.
 
-**How to re-baseline a frame digest (for the HUD work):** with the new code built,
-`rm tests/golden/NAME.digest` then `./bin/chopper258 --headless --replay
-tests/golden/NAME.rec` (replay bootstraps a fresh `.digest` when none exists). Before
-trusting it, diff old vs new and confirm **column 2 (sim) is unchanged** — only column 3
-(frame) may differ. Never regenerate to paper over a *sim* divergence.
+**Then, remaining Phase 1 code work:**
+1. Retrofit `Wait()` + one briefing onto `text_box` (a frame-only re-baseline this time).
+2. (Optional) more top-bar HUD: damage/health, objective progress once missions are data (P5).
+
+---
+
+## Re-recording the goldens (required — do this next)
+
+The top-bar HUD ships with `y>=16` ceiling clamps on every flier (chopper/man/enemy-heli/
+soldiers/plane/cruise). That is a real, intended gameplay change, so the 4 existing recordings
+are stale and must be re-played. Seeds still pick the same missions (clamps don't touch
+`rng_world`), so the mission→(difficulty, seed) table in [tests/README.md](tests/README.md)
+still applies.
+
+For each of `practice`, `mission1`, `mission3`, `mission8` (and any new ones):
+
+```bash
+make record REC=tests/golden/NAME.rec SEED=n
+# then play: pick an ALIVE pilot, Space past briefing, play to an ending,
+# then Esc→Abort or fly home, and Q/Esc at the roster to finish.
+```
+
+After recording all four, `make test` should be green again. **This is also the moment to
+record a pause-covering golden** (press Esc mid-mission, exercise Resume and Abort) — it closes
+the pre-existing gap that the pause/abort path is unverified by replay.
+
+Tip: `bin/chopper258` (no args) plays normally; run `--debug` to get the palette keys back.
 
 **Optional (you, anytime):** record more goldens for deeper coverage — the rest
 of the 20 missions plus the 0/16/17 warp screens, using the table in
@@ -178,6 +212,18 @@ Things that are non-obvious and already bit us once:
     into `case 'p':case 'P'`. That made "down while parachuting" secretly open the (no-op)
     pause. Don't bind anything meaningful to `p`/`P` in the post-eject handlers — pause is on
     **Esc**. (This is also why `p`≠pause: `practice.rec` records a legacy `p`=palette press.)
+13. **HUD text IS terrain — so a HUD's home is a design decision, not a cosmetic one.**
+    Because collision is `getpixel()>0` on the framebuffer (fact 1) and `write_str` stamps
+    color-3 glyphs (and blanks each cell to 0 first), any HUD text is solid, collidable, and
+    even bomb-erasable (but never crater-captured — `RememberHole` is gated on color **1**).
+    The bottom strip works only because the goldens baked in the original readout's *exact*,
+    ammo-digit-dependent footprint; widening it perturbs the sim (mission8/practice measurably).
+    The fix that keeps this charm *and* removes the constraint: put expanded HUD in the **top
+    two rows (y0-15)** and clamp every flier to `y>=16` so nothing can reach it. Then the HUD is
+    collision-free by construction and the reservation lives on the *entities*, not the terrain,
+    so no map (hand-authored or procedural, P2/P10) ever has to keep ground under the HUD. The
+    plane and cruise previously had **no** ceiling — an unclamped plane bouncing on a top HUD
+    (treating it as terrain) is a runaway (a test mission8 ran to 359k ticks). See item 5.
 
 ## Command reference
 
