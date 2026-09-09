@@ -575,17 +575,20 @@ void dostatus()
     }
 }
 
-// ( Phase 1 HUD: the expanded loadout lives in the top bar (rows 1-2). The
-//   ceiling clamps (y >= 16 on every flier) keep that bar entity-free, so unlike
-//   the bottom strip it never acts as terrain and imposes no level-gen
-//   constraint. Surfaces the two munitions the original HUD never showed --
-//   bombs / chopper / pilot stay on the (deliberately terrain-like) bottom
-//   strip. Draw-only; redrawn every tick so it survives screen-change repaints. )
+// ( Phase 1 HUD: the two munitions the original HUD never showed, in the top
+//   row (y0-7). That row is above the flight ceiling (y>=15 on every flier,
+//   plane/cruise newly clamped), so nothing lands or rests on it -- unlike the
+//   bottom strip it never acts as terrain and imposes no level-gen constraint.
+//   Row 2 (y8-15) is NOT usable: tall buildings reach into it and the cell-clear
+//   would carve their tops (a real sim change). Bombs fired straight up can still
+//   detonate on this row -- deterministic, and never crater-captured (color 3).
+//   Placed at col 28 so the left of the row stays free for the transient
+//   messages. Draw-only; redrawn every tick so it survives screen repaints. )
 void DrawTopHud()
 {
     char buf[48];
-    snprintf(buf, sizeof buf, "MISSILES:%-2d   NUKES:%-2d", ammo2, ammo3);
-    gotoxy(2,2);
+    snprintf(buf, sizeof buf, "MSL:%-2d NUK:%-2d", ammo2, ammo3);
+    gotoxy(28,1);
     write_str(buf);
 }
 
@@ -769,8 +772,8 @@ void Input()
      case 'f': gotoxy (1,1); writeln_str_i32_str("Memory Avail. : ",memavail(),"   "); break;
      case 59: case 'g':case 'G':
      switch (landed) {
-                  case 0 : landed = 1; gotoxy (29,1); writeln_str("gear DOWN"); break;
-                  case 1: case 2: landed = 0; gotoxy (29,1); writeln_str("gear UP  "); break;
+                  case 0 : landed = 1; break;   // ( gear down; indicator moved off the HUD )
+                  case 1: case 2: landed = 0; break;   // ( gear up )
            }
      break;
 
@@ -851,9 +854,9 @@ void MoveHeli()
         man.x = x+7;
         man.y = y-2;
     }
-    if (y < 16)   // ( ceiling: reserve the top two rows (y0-15) for the HUD bar )
+    if (y < 15)   // ( original ceiling; the top HUD row (y0-7) sits above this )
     {
-        y =  16;
+        y =  15;
         yv = 0;
     };
     if (landed == 1) 
@@ -895,7 +898,7 @@ void MoveEnemyHeli()
         putpic (blank,round_(eh->x),round_(eh->y));
         eh->x = eh->x + eh->xv;
         eh->y = eh->y + eh->yv;
-        if (eh->y < 16) enemyheli.y = 16;   // ( ceiling: HUD bar reserves y0-15 )
+        if (eh->y < 15) enemyheli.y = 15;
         if (eh->xv > 0) putpic (enemyhelipic,round_ (eh->x),round_ (eh->y));
         if (eh->xv <= 0) putpic (enemyheli2pic,round_ (eh->x),round_ (eh->y));
         if ((getdotcolor (round_ (eh->x + 4),round_ (eh->y +1)) > 0) ||
@@ -1050,9 +1053,6 @@ void Doscreen()
      }
      if (building[11]) DrawGoodGun (237,153);
      if (building[1]) DrawBase();
-     gotoxy (29,1);
-     if (landed == 0) writeln_str("gear UP  ");
-     else writeln_str("gear DOWN");
      break;
 
    case 4 : DrawGround4(); break;
@@ -1150,9 +1150,6 @@ void Doscreen()
   case 15 :
     DrawGround15();
     if (building[10]) DrawBase();
-    gotoxy (29,1);
-    if (landed == 0) writeln_str("gear UP  ");
-    else writeln_str("gear DOWN");
    break;
   case 16 :
     DrawGround16();
@@ -1339,9 +1336,9 @@ void ManCheck()  // ( man in air (not soldier) )
     if ((man.time > 20) && (man.yv > 1)) man.yv = 1;
     man.x = man.x + man.xv;
     man.y = man.y + man.yv;
-    if (man.y < 16)   // ( ceiling: HUD bar reserves y0-15 )
+    if (man.y < 15)
     {
-        man.y = 16;
+        man.y = 15;
         man.yv = 0;
     }
     if (man.time < 21)
@@ -1693,9 +1690,9 @@ void DoPlane()
         pl.x = pl.x + pl.xv;
         pl.xv = pl.xv / 1.5;
         pl.y = pl.y + pl.yv+pl.fall;
-        if (pl.y < 16)   // ( ceiling: the plane had none -- it could climb into the HUD bar )
+        if (pl.y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
         {
-            pl.y = 16;
+            pl.y = 15;
             if (pl.yv < 0) pl.yv = 0;
             if (pl.fall < 0) pl.fall = 0;
         }
@@ -1809,7 +1806,7 @@ void DoMen() //  ( enemy soldiers )
             if (sold[loop].time > 19) sold[loop].yv = 1;
             sold[loop].x = sold[loop].x + sold[loop].xv;
             sold[loop].y = sold[loop].y + sold[loop].yv;
-            if (sold[loop].y < 16) sold[loop].y = 16;   // ( ceiling: HUD bar reserves y0-15 )
+            if (sold[loop].y < 15) sold[loop].y = 15;
             if (sold[loop].time < 20) 
                 if (abs_f64(sold[loop].xv) > 0.1) 
                 {
@@ -2048,7 +2045,7 @@ void Main()
             cruise.y = cruise.y + cruise.yv;
             if (side == 1) putpic (cruise.pic1,cruise.x,cruise.y);
             if (side == 0) putpic (cruise.pic2,cruise.x,cruise.y);
-            if (cruise.y < 16) { cruise.y = 16; cruise.yv = 1; }   // ( ceiling: HUD bar reserves y0-15 )
+            if (cruise.y < 15) { cruise.y = 15; cruise.yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
             if (cruise.y > 55) cruise.yv = -1;
             if (cruise.x < 100+(3-onscreen)*320) cruise.yv = 6;
             if ((getdotcolor(cruise.x-1,cruise.y+2) > 0) || (cruise.y > 195)) CruiseCrash();
@@ -2086,8 +2083,6 @@ void Main()
                 writeln_str("Picked Up!             ");
                 gotoxy(34,23);
                 writeln_u16_str(ammo," ");
-                gotoxy (29,1);
-                writeln_str("gear UP  ");
                 dostatus();
                 putpic (blank,round_(man.x),round_(man.y));
                 putpic (blank,round_(man.x),round_(man.y-4));
