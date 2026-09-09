@@ -55,7 +55,11 @@ typedef struct { uint64_t sim, frame; } digest_t;
 static digest_t *s_dig        = NULL;   // record: buffered; replay: expected
 static size_t    s_dig_n      = 0, s_dig_cap = 0;
 static size_t    s_tick       = 0;      // ticks emitted so far
-static long      s_first_div  = -1;
+// The two channels are tracked independently so the report can distinguish a
+// deliberate frame-only change (re-baseline candidate) from a sim divergence
+// (a real regression, or a gameplay change that needs a re-record). See §4.
+static long      s_first_sim_div   = -1;
+static long      s_first_frame_div = -1;
 static bool      s_have_expected = false;
 static bool      s_failed     = false;
 
@@ -346,16 +350,17 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash)
     if (s_have_expected) {
         if (s_tick < s_dig_n) {
             digest_t e = s_dig[s_tick];
-            if ((e.sim != sim_hash || e.frame != frame_hash) && s_first_div < 0) {
-                s_first_div = (long) s_tick;
+            if (e.sim != sim_hash && s_first_sim_div < 0) {
+                s_first_sim_div = (long) s_tick;
                 s_failed = true;
-                fprintf(stderr, "DIVERGENCE at tick %zu\n", s_tick);
-                if (e.sim != sim_hash)
-                    fprintf(stderr, "  sim   expected %016llx got %016llx\n",
-                            (unsigned long long) e.sim, (unsigned long long) sim_hash);
-                if (e.frame != frame_hash)
-                    fprintf(stderr, "  frame expected %016llx got %016llx\n",
-                            (unsigned long long) e.frame, (unsigned long long) frame_hash);
+                fprintf(stderr, "SIM DIVERGENCE at tick %zu: expected %016llx got %016llx\n",
+                        s_tick, (unsigned long long) e.sim, (unsigned long long) sim_hash);
+            }
+            if (e.frame != frame_hash && s_first_frame_div < 0) {
+                s_first_frame_div = (long) s_tick;
+                s_failed = true;
+                fprintf(stderr, "FRAME divergence at tick %zu: expected %016llx got %016llx\n",
+                        s_tick, (unsigned long long) e.frame, (unsigned long long) frame_hash);
             }
         }
     } else {
@@ -382,8 +387,24 @@ void harness_finish(int status)
             fprintf(stderr, "harness: bootstrapped golden %s (%zu ticks)\n",
                     s_digest_path, s_dig_n);
         } else if (s_failed) {
-            fprintf(stderr, "REPLAY FAIL: first divergence at tick %ld (of %zu)\n",
-                    s_first_div, s_dig_n);
+            if (s_first_sim_div >= 0) {
+                // Sim moved: a real regression, or a deliberate gameplay change
+                // that requires a re-record (never a plain frame re-baseline).
+                fprintf(stderr, "REPLAY FAIL: SIM diverged at tick %ld (of %zu); "
+                        "frame %s. The sim channel is the invariant -- investigate, "
+                        "or re-record if the gameplay change was intended.\n",
+                        s_first_sim_div, s_dig_n,
+                        s_first_frame_div >= 0 ? "also moved" : "clean");
+            } else {
+                // Frame-only: sim held across the whole trail. If the visual change
+                // was intended (HUD/art), re-baseline the frame digest; otherwise
+                // it is a rendering regression.
+                fprintf(stderr, "REPLAY FAIL: FRAME-only divergence, first at tick %ld "
+                        "(of %zu); SIM clean across all %zu ticks. If the visual change "
+                        "was intended, re-baseline the frame digest; else it is a "
+                        "rendering regression.\n",
+                        s_first_frame_div, s_dig_n, s_dig_n);
+            }
             status = 1;
         } else if (s_tick != s_dig_n) {
             // Replay ended (usually a recorded Esc/Q) before reproducing every
